@@ -1,3 +1,4 @@
+import mongoose from "mongoose";
 import { Order } from "./order.model.js";
 import { Batch } from "../batch/batch.model.js";
 import { generateTranId } from "../../utils/tranId.js";
@@ -5,6 +6,9 @@ import { createHttpError } from "../../utils/apiResponse.js";
 import { initSslCommerzSession } from "../payment/payment.service.js";
 
 export async function createOrderAndInitiatePayment(buyer, payload) {
+  if (!mongoose.isValidObjectId(payload.batchId)) {
+    throw createHttpError(400, "Invalid batch id", "INVALID_ID");
+  }
   const batch = await Batch.findById(payload.batchId).lean();
   if (!batch) throw createHttpError(404, "Batch not found", "BATCH_NOT_FOUND");
   if (batch.status !== "open") {
@@ -12,6 +16,9 @@ export async function createOrderAndInitiatePayment(buyer, payload) {
   }
   if (new Date(batch.harvestDate).getTime() <= Date.now()) {
     throw createHttpError(400, "Harvest date has already passed", "HARVEST_PASSED");
+  }
+  if (!(batch.availableKg > 0)) {
+    throw createHttpError(400, "Batch is sold out", "BATCH_SOLD_OUT");
   }
   if (payload.quantityKg < batch.minOrderKg) {
     throw createHttpError(
@@ -39,7 +46,9 @@ export async function createOrderAndInitiatePayment(buyer, payload) {
     harvestDate: batch.harvestDate,
     operatorEmail: batch.operatorEmail,
     farmName: batch.farmName || "",
-    buyerName: payload.buyerName,
+    // Buyer identity always comes from the authenticated session, never the body
+    // (an explicitly provided name is only a fallback if the session has none).
+    buyerName: buyer.name || payload.buyerName,
     buyerEmail: buyer.email,
     buyerPhone: payload.buyerPhone,
     deliveryAddress: payload.deliveryAddress,
@@ -62,9 +71,17 @@ export async function createOrderAndInitiatePayment(buyer, payload) {
     throw err;
   }
 
+  const gatewayPageUrl = gateway.GatewayPageURL;
   return {
-    order,
-    gatewayPageUrl: gateway.GatewayPageURL,
+    order: {
+      ...order.toObject(),
+      // Spec-shaped aliases; canonical stored fields (buyerPhone/quantityKg) are kept.
+      phone: order.buyerPhone,
+      quantity: order.quantityKg,
+    },
+    gatewayPageUrl,
+    paymentUrl: gatewayPageUrl,
+    gatewayUrl: gatewayPageUrl,
   };
 }
 

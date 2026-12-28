@@ -1,6 +1,8 @@
+import mongoose from "mongoose";
 import { Batch } from "./batch.model.js";
 import { Crop } from "../crop/crop.model.js";
 import { Order } from "../order/order.model.js";
+import { User } from "../user/user.model.js";
 import { createHttpError } from "../../utils/apiResponse.js";
 import { withTransaction } from "../../utils/transaction.js";
 
@@ -15,11 +17,18 @@ export async function listBatches(query) {
 
   const filter = {};
 
-  if (query.search && String(query.search).trim()) {
-    const safe = escapeRegex(String(query.search).trim());
+  // Public pre-order listing: only open batches by default. Sold-out batches
+  // (status "open" with availableKg 0) are intentionally included; callers may
+  // still pass an explicit status (or "all") to override this default.
+  filter.status = "open";
+
+  const searchTerm = query.search || query.q || query.query;
+  if (searchTerm && String(searchTerm).trim()) {
+    const safe = escapeRegex(String(searchTerm).trim());
     filter.$or = [
       { title: { $regex: safe, $options: "i" } },
       { cropName: { $regex: safe, $options: "i" } },
+      { district: { $regex: safe, $options: "i" } },
     ];
   }
 
@@ -33,18 +42,32 @@ export async function listBatches(query) {
 
   if (query.status && query.status !== "all") {
     filter.status = String(query.status).trim();
+  } else if (query.status === "all") {
+    delete filter.status;
   }
 
   let sort = { createdAt: -1 };
   switch (query.sort) {
     case "price-asc":
+    case "price":
+    case "price-low-to-high":
+    case "low-to-high":
       sort = { pricePerKg: 1, createdAt: -1 };
       break;
     case "price-desc":
+    case "price-high-to-low":
+    case "high-to-low":
       sort = { pricePerKg: -1, createdAt: -1 };
       break;
     case "harvest-soonest":
-      sort = { harvestDate: 1 };
+    case "harvestDate":
+    case "harvest-date":
+    case "harvest-asc":
+      sort = { harvestDate: 1, createdAt: -1 };
+      break;
+    case "harvest-latest":
+    case "harvest-desc":
+      sort = { harvestDate: -1, createdAt: -1 };
       break;
     case "newest":
     default:
@@ -57,18 +80,56 @@ export async function listBatches(query) {
     Batch.countDocuments(filter),
   ]);
 
+  const totalPages = Math.ceil(total / limit) || 0;
   return {
     batches,
     total,
     page,
-    totalPages: Math.ceil(total / limit) || 0,
+    limit,
+    totalPages,
+    pagination: { page, limit, total, totalPages },
   };
 }
 
 export async function getBatchById(id) {
+  if (!mongoose.isValidObjectId(id)) {
+    throw createHttpError(400, "Invalid batch id", "INVALID_ID");
+  }
   const batch = await Batch.findById(id).lean();
   if (!batch) throw createHttpError(404, "Batch not found", "BATCH_NOT_FOUND");
-  return batch;
+
+  const [crop, operatorUser] = await Promise.all([
+    Crop.findById(batch.cropId).lean().catch(() => null),
+    User.findOne({ email: batch.operatorEmail }).lean().catch(() => null),
+  ]);
+
+  return {
+    ...batch,
+    soldKg: Math.max(0, (batch.totalKg || 0) - (batch.availableKg || 0)),
+    crop: crop
+      ? {
+          _id: crop._id,
+          name: crop.name,
+          category: crop.category,
+          image: crop.image || "",
+          season: crop.season || "",
+          description: crop.description || "",
+        }
+      : {
+          _id: batch.cropId,
+          name: batch.cropName,
+          category: batch.category,
+          image: batch.image || "",
+          season: "",
+          description: "",
+        },
+    operator: {
+      name: batch.operatorName,
+      email: batch.operatorEmail,
+      farmName: batch.farmName || "",
+      district: operatorUser?.district || batch.district,
+    },
+  };
 }
 
 export async function createBatch(operator, payload) {

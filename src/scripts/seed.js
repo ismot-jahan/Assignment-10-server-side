@@ -12,19 +12,20 @@ async function seed() {
   await connectDB();
 
   const cropsData = [
-    { name: "Himsagar Mango", category: "Fruit", season: "Summer", description: "GI-certified Rajshahi mango." },
-    { name: "Fazli Mango", category: "Fruit", season: "Summer", description: "Large fiberless mango." },
-    { name: "Cauliflower", category: "Vegetable", season: "Winter", description: "Fresh Bogura winter cauliflower." },
-    { name: "Miniket Rice", category: "Rice & Grain", season: "Aman", description: "Aromatic parboiled rice." },
-    { name: "Rui Fish", category: "Fish", season: "Year-round", description: "Pond-raised Rohu." },
-    { name: "Sundarbans Honey", category: "Honey & Dairy", season: "Spring", description: "Raw forest flower honey." },
-    { name: "Lal Teer Chili", category: "Spice", season: "Winter", description: "Sun-dried red chili." },
-    { name: "Deshi Potato", category: "Vegetable", season: "Winter", description: "Crisp Rangpur potato." },
+    { name: "Himsagar Mango", category: "Fruit", season: "Summer", description: "GI-certified Rajshahi mango.", image: "https://images.unsplash.com/photo-1553279768-865429fa0078?auto=format&fit=crop&w=900&q=80" },
+    { name: "Fazli Mango", category: "Fruit", season: "Summer", description: "Large fiberless mango.", image: "https://images.unsplash.com/photo-1601493700631-2b16ec4b4716?auto=format&fit=crop&w=900&q=80" },
+    { name: "Cauliflower", category: "Vegetable", season: "Winter", description: "Fresh Bogura winter cauliflower.", image: "https://images.unsplash.com/photo-1512621776951-a57141f2eefd?auto=format&fit=crop&w=900&q=80" },
+    { name: "Miniket Rice", category: "Rice & Grain", season: "Aman", description: "Aromatic parboiled rice.", image: "https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=900&q=80" },
+    { name: "Rui Fish", category: "Fish", season: "Year-round", description: "Pond-raised Rohu.", image: "https://images.unsplash.com/photo-1498654200943-1088dd4438ae?auto=format&fit=crop&w=900&q=80" },
+    { name: "Sundarbans Honey", category: "Honey & Dairy", season: "Spring", description: "Raw forest flower honey.", image: "https://images.unsplash.com/photo-1587049352851-8d4e89133924?auto=format&fit=crop&w=900&q=80" },
+    { name: "Lal Teer Chili", category: "Spice", season: "Winter", description: "Sun-dried red chili.", image: "https://images.unsplash.com/photo-1526346698789-22fd84314424?auto=format&fit=crop&w=900&q=80" },
+    { name: "Deshi Potato", category: "Vegetable", season: "Winter", description: "Crisp Rangpur potato.", image: "https://images.unsplash.com/photo-1518977676601-b53f82aba655?auto=format&fit=crop&w=900&q=80" },
   ];
 
   const crops = [];
   for (const c of cropsData) {
-    const doc = await Crop.findOneAndUpdate({ name: c.name }, { $setOnInsert: c }, { upsert: true, new: true });
+    // $set (not $setOnInsert) so re-running the seed backfills image on existing crops.
+    const doc = await Crop.findOneAndUpdate({ name: c.name }, { $set: c }, { upsert: true, new: true });
     crops.push(doc);
   }
 
@@ -63,13 +64,14 @@ async function seed() {
     const doc = await Batch.findOneAndUpdate(
       { title: b.title },
       {
+        // Backfill image on existing batches without touching other fields.
+        $set: { image: crop.image || "" },
         $setOnInsert: {
           cropId: crop._id,
           cropName: crop.name,
           category: crop.category,
           title: b.title,
           description: `${crop.description} Direct farm pre-order from ${b.op.farmName}.`,
-          image: crop.image || "",
           district: b.district,
           harvestDate: b.harvestDate,
           totalKg: b.totalKg,

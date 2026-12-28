@@ -236,7 +236,8 @@ export async function initPaymentForOrder(buyerEmail, orderId) {
     throw createHttpError(400, "Order is already paid", "ALREADY_PAID");
   }
   const gateway = await initSslCommerzSession(order);
-  return { gatewayPageUrl: gateway.GatewayPageURL };
+  const gatewayPageUrl = gateway.GatewayPageURL;
+  return { gatewayPageUrl, paymentUrl: gatewayPageUrl, gatewayUrl: gatewayPageUrl };
 }
 
 export async function listMyPayments(buyerEmail) {
