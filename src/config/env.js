@@ -14,7 +14,7 @@ export const env = {
   mongodbUri: process.env.MONGODB_URI || "",
   dbName: process.env.DB_NAME || "krishihaat",
   clientUrl: (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, ""),
-  serverUrl: (process.env.SERVER_URL || "http://localhost:5000").replace(/\/+$/, ""),
+  serverUrl: (process.env.SERVER_URL || "https://server-side-drab-pi.vercel.app").replace(/\/+$/, ""),
   betterAuthUrl: (process.env.BETTER_AUTH_URL || "http://localhost:3000").replace(/\/+$/, ""),
   jwtJwksUrl: process.env.JWT_JWKS_URL || "",
   jwtIssuer: process.env.JWT_ISSUER || "",
